@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <limits>
 #include <random>
+#include <queue>
 
 namespace bw {
 namespace {
@@ -50,6 +51,57 @@ bool segment_box(Vec2 a,Vec2 b,const data::Building& box) {
     }
     return high>0.001&&low<0.999;
 }
+
+Vec2 route_step(const Simulation& sim,Vec2 from,Vec2 to) {
+    // A* over a 4 m occupancy grid. A waypoint remains active until reached.
+    // Layout is immutable in M0, so navigation occupancy is shared and built once.
+    constexpr int width=113,count=width*width;
+    auto position=[](int index) { return Vec2{(index%width)*4.0-224,(index/width)*4.0-224}; };
+    static const auto open=[&]() {
+        std::array<bool,count> cells{};
+        for(int i=0;i<count;++i) cells[i]=!sim.blocked(position(i),0.6);
+        return cells;
+    }();
+    auto nearest=[&](Vec2 p) {
+        int cx=std::clamp(static_cast<int>(std::round((p.x+224)/4)),0,width-1);
+        int cy=std::clamp(static_cast<int>(std::round((p.y+224)/4)),0,width-1);
+        int best=-1;double distance=1e9;
+        for(int x=std::max(0,cx-2);x<=std::min(width-1,cx+2);++x) for(int y=std::max(0,cy-2);y<=std::min(width-1,cy+2);++y) {
+            int index=y*width+x;double d=length(position(index)-p);
+            if(open[index]&&d<distance&&sim.line_of_sight(p,position(index))) { best=index;distance=d; }
+        }
+        return best;
+    };
+    int start=nearest(from),end=nearest(to);
+    if(start<0||end<0) return from;
+    if(length(position(start)-from)>0.8) return position(start);
+    if(start==end) return to;
+    std::array<int,count> previous,cost;
+    previous.fill(-1);cost.fill(std::numeric_limits<int>::max());
+    auto heuristic=[&](int index) { return std::abs(index%width-end%width)+std::abs(index/width-end/width); };
+    using Entry=std::pair<int,int>;
+    std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> queue;
+    cost[start]=0;queue.emplace(heuristic(start),start);
+    while(!queue.empty()) {
+        auto [priority,index]=queue.top();queue.pop();
+        if(index==end) break;
+        if(priority!=cost[index]+heuristic(index)) continue;
+        int x=index%width,y=index/width;
+        for(auto [dx,dy]:{std::pair{1,0},std::pair{-1,0},std::pair{0,1},std::pair{0,-1}}) {
+            if(x+dx<0||x+dx>=width||y+dy<0||y+dy>=width) continue;
+            int next=(y+dy)*width+x+dx;
+            if(!open[next]||cost[next]<=cost[index]+1) continue;
+            // Thin obstacles between nodes must remain impassable.
+            if(!sim.line_of_sight(position(index),position(next))) continue;
+            cost[next]=cost[index]+1;previous[next]=index;
+            queue.emplace(cost[next]+heuristic(next),next);
+        }
+    }
+    if(previous[end]<0) return from;
+    int next=end;
+    while(previous[next]!=start) next=previous[next];
+    return position(next);
+}
 }
 
 Simulation::Simulation(std::uint32_t seed):seed_(seed) { reset(); }
@@ -76,7 +128,7 @@ void Simulation::reset() {
         v.position=ring(v.route,v.lane,&v.yaw); v.speed=7;
         vehicles.push_back(v);
     }
-    police={Officer{{160,80},{160,160},0},Officer{{0,160},{-160,160},0},Officer{{-160,-80},{-160,-160},0}};
+    police={Officer{{160,80},{160,160},0,{},false},Officer{{0,160},{-160,160},0,{},false},Officer{{-160,-80},{-160,-160},0,{},false}};
     notification="Nila wartet am Kiosk. Geh zum tuerkisen Signal."; notification_timer=8;
     update_streaming();
 }
@@ -155,6 +207,9 @@ void Simulation::update_player(const Input& in) {
         v.yaw-=right*1.4*std::clamp(v.speed/8.0,-1.0,1.0)*fixed_dt;
         Vec2 old=v.position;
         move(v.position,direction(v.yaw)*(v.speed*fixed_dt),1.35);
+        for(const auto& other:vehicles) if(&other!=&v&&length(other.position-v.position)<3.2&&length(other.position-v.position)<length(other.position-old)) {
+            v.position=old;v.speed*=-0.1;break;
+        }
         if(length(v.position-old)<std::abs(v.speed)*fixed_dt*0.4&&std::abs(v.speed)>4) {
             player.health-=std::abs(v.speed)*0.3; v.speed*=-0.15;
         }
@@ -165,7 +220,13 @@ void Simulation::update_player(const Input& in) {
         if(length(vector)>1) vector=normalized(vector);
         bool sprint=in.sprint&&player.stamina>1&&length(vector)>0;
         player.stamina=std::clamp(player.stamina+(sprint?-18.0:12.0)*fixed_dt,0.0,100.0);
+        Vec2 old=player.position;
         move(player.position,vector*((sprint?7.5:4.2)*fixed_dt),0.4);
+        for(const auto& vehicle:vehicles) {
+            Vec2 delta=player.position-vehicle.position;
+            const Vec2 axis=direction(vehicle.yaw);
+            if(std::abs(dot(delta,axis))<2.6&&std::abs(delta.x*axis.y-delta.y*axis.x)<1.3) { player.position=old;break; }
+        }
     }
     if(in.interact) interact();
     if(in.fire) attack(true);
@@ -336,16 +397,11 @@ void Simulation::update_police() {
         }
         Vec2 goal=officer.target;
         if(!line_of_sight(officer.position,goal)) {
-            // Route via the street lattice; only axis-aligned street edges are used.
-            Vec2 road{std::clamp(std::round(officer.position.x/80)*80,-160.0,160.0),
-                      std::clamp(std::round(officer.position.y/80)*80,-160.0,160.0)};
-            if(length(road-officer.position)>1.0) goal=road;
-            else {
-                Vec2 dest{std::clamp(std::round(goal.x/80)*80,-160.0,160.0),std::clamp(std::round(goal.y/80)*80,-160.0,160.0)};
-                if(std::abs(dest.x-road.x)>1) goal={road.x+(dest.x>road.x?80:-80),road.y};
-                else if(std::abs(dest.y-road.y)>1) goal={road.x,road.y+(dest.y>road.y?80:-80)};
+            if(!officer.has_waypoint||length(officer.position-officer.waypoint)<0.4) {
+                officer.waypoint=route_step(*this,officer.position,goal);officer.has_waypoint=true;
             }
-        }
+            goal=officer.waypoint;
+        } else officer.has_waypoint=false;
         Vec2 delta=goal-officer.position;
         move(officer.position,normalized(delta)*std::min(length(delta),fixed_dt*(wanted.heat>0?5.2:2)),0.4);
         officer.yaw=std::atan2(delta.y,delta.x);
@@ -392,6 +448,7 @@ const char* Simulation::prompt() const {
 bool Simulation::save(const std::string& filename) const {
     // Story checkpoint, deliberately only at rest without active evidence/search.
     if(wanted.level()>0||player.vehicle>=0||mission==Mission::Escape||mission==Mission::Failed) return false;
+    for(const auto& citizen:citizens) if(citizen.activity==Activity::Calling) return false;
     const std::string temporary=filename+".tmp";
     std::ofstream out(temporary,std::ios::trunc);
     if(!out) return false;

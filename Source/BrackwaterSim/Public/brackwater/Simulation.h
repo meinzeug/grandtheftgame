@@ -53,7 +53,7 @@ struct Vehicle {
     int lane=0;
     bool parked=false, owned=false;
 };
-struct Officer { Vec2 position, target; double yaw=0; };
+struct Officer { Vec2 position, target; double yaw=0; Vec2 waypoint; bool has_waypoint=false; };
 struct Wanted {
     SearchState state=SearchState::Clear;
     double heat=0, unseen=0;
@@ -63,7 +63,7 @@ struct Wanted {
 struct Cell { int x=0,y=0; bool operator==(const Cell&) const = default; };
 class BRACKWATERSIM_API Simulation {
 public:
-    explicit Simulation(std::uint32_t seed=7319);
+    explicit Simulation(std::uint32_t seed=data::seed);
     void advance(double seconds, const Input& input);
     void tick(const Input& input);
     void reset();

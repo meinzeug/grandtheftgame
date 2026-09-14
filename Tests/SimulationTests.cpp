@@ -1,5 +1,6 @@
 #include "brackwater/Simulation.h"
 #include <filesystem>
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -25,6 +26,7 @@ void walk_to(bw::Simulation& sim,bw::Vec2 target) {
 }
 }
 int main() {
+    const auto checkpoint=std::filesystem::temp_directory_path()/("brackwater-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".sav");
     try {
         bw::Simulation a,b;
         check(a.citizens.size()==144,"population budget");
@@ -62,13 +64,20 @@ int main() {
         bw::Citizen witness; witness.id=1; witness.position={0,5}; witness.home={0,5}; witness.archetype=0;
         a.citizens.push_back(witness); a.player.position={0,0};
         a.report_crime({0,0},20); check(a.wanted.level()==0,"witness reporting delay");
+        check(!a.save(checkpoint.string()),"pending witness report prevents checkpoint exploit");
+        a.player.position={0,-20};
         step(a,3); check(a.reports==1&&a.wanted.level()>0,"witness call dispatches police");
+        check(bw::length(a.wanted.last_known)<0.01,"witness reports observed location, not invisible player location");
         const double memory=a.citizens[0].memory;
         a.player.position={220,220}; step(a,0.5);
         check(a.citizens[0].memory<memory&&a.citizens[0].reported,"distant cell keeps citizen memory");
         step(a,45); check(a.wanted.level()==0,"search expires without sighting");
         a.reset(); empty(a); a.player.position={0,0}; a.police[0].position={0,8}; a.report_crime({0,0},30);
         step(a,0.1); check(a.wanted.state==bw::SearchState::Pursuit,"police direct observation");
+        a.reset(); empty(a); a.player.position={-115,-134};a.police[0].position={-153,-134};
+        a.report_crime(a.player.position,100,true);
+        step(a,12);
+        check(bw::length(a.police[0].position-a.player.position)<15,"police navigate around occluding building");
         a.reset(); empty(a); a.player.position={0,0}; witness.position={0,5}; witness.activity=bw::Activity::Walk;
         a.citizens.push_back(witness); bw::Input fire; fire.fire=true; fire.yaw=bw::pi/2; a.tick(fire);
         check(a.player.ammo==11&&a.citizens[0].activity==bw::Activity::Down,"combat hit and ammo");
@@ -87,7 +96,6 @@ int main() {
         walk_to(a,bw::point(bw::data::handoff)); a.tick(use);
         check(a.mission==bw::Mission::Complete&&a.player.money==770,"mission payout");
         a.tick(use); check(a.player.money==770,"mission reward is idempotent");
-        const auto checkpoint=std::filesystem::temp_directory_path()/"brackwater-test-checkpoint.sav";
         check(a.save(checkpoint.string()),"checkpoint write");
         b.reset(); check(b.load(checkpoint.string()),"checkpoint read");
         check(b.mission==bw::Mission::Complete&&b.player.money==770,"checkpoint retains progression");
@@ -104,7 +112,14 @@ int main() {
         for(const auto& c:a.citizens) check(std::isfinite(c.position.x)&&!a.blocked(c.position,0.25),"population soak collision");
         for(const auto& v:a.vehicles) check(std::isfinite(v.position.x)&&!a.blocked(v.position,1),"traffic soak collision");
         check(a.active_cells.size()==9,"bounded cell residency");
-        std::cout<<"PASS: "<<checks<<" checks, complete mission route, 120 s population soak\n";
+        // Integrated playthrough: no teleports, population/traffic/police stay enabled.
+        a.reset();walk_to(a,bw::point(bw::data::contact));a.tick(use);
+        walk_to(a,{-18,-190});walk_to(a,{175,-190});walk_to(a,bw::point(bw::data::pickup));a.tick(use);
+        walk_to(a,{210,12});walk_to(a,{210,210});walk_to(a,{-178,210});
+        step(a,35);walk_to(a,bw::point(bw::data::handoff));a.tick(use);
+        check(a.mission==bw::Mission::Complete&&a.player.health>0,"integrated populated city mission can be completed");
+        check(a.reports>0,"integrated mission exercised real dispatch");
+        std::cout<<"PASS: "<<checks<<" checks, isolated and populated mission routes, 120 s population soak\n";
         return 0;
-    } catch(const std::exception& e) { std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n'; return 1; }
+    } catch(const std::exception& e) { std::filesystem::remove(checkpoint); std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n'; return 1; }
 }

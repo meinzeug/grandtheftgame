@@ -69,6 +69,7 @@ inline constexpr std::array<Building, 64> buildings{{
     {105.000000,135.000000,18.000000,18.000000,13.600000,0.540000,0.420000,0.310000},
     {135.000000,135.000000,18.000000,18.000000,23.800000,0.620000,0.560000,0.430000},
 }};
+inline constexpr unsigned int seed = 7319;
 inline constexpr int population = 144, traffic = 24, reward = 650;
 inline constexpr double extent = 225;
 inline constexpr std::array<double,2> start{-18.000000,-185.000000};

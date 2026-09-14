@@ -54,7 +54,7 @@ def header(world):
              "struct Building { double x,y,sx,sy,height,r,g,b; };", f"inline constexpr std::array<Building, {len(world['buildings'])}> buildings{{{{"]
     for b in world["buildings"]:
         lines.append("    {" + ",".join(f"{v:.6f}" for v in [b["x"], b["y"], b["sx"], b["sy"], b["height"], *b["color"]]) + "},")
-    lines += ["}};", f"inline constexpr int population = {d['population']}, traffic = {d['traffic']}, reward = {d['mission']['reward']};",
+    lines += ["}};", f"inline constexpr unsigned int seed = {d['seed']};", f"inline constexpr int population = {d['population']}, traffic = {d['traffic']}, reward = {d['mission']['reward']};",
               f"inline constexpr double extent = {d['world_half_extent_m']};"]
     for name in ("start", "contact", "pickup", "handoff"):
         lines.append(f"inline constexpr std::array<double,2> {name}{{{d[name][0]:.6f},{d[name][1]:.6f}}};")
