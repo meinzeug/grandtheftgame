@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "seed": 7319,
+  "name": "Morrow Quay",
+  "city": "Veyra",
+  "country": "Republic of Ordan",
+  "grid_spacing_m": 80,
+  "road_half_width_m": 11,
+  "world_half_extent_m": 225,
+  "population": 144,
+  "traffic": 24,
+  "start": [-18, -185],
+  "contact": [-18, -175],
+  "pickup": [175, 12],
+  "handoff": [-178, 175],
+  "palette": [[0.32, 0.39, 0.39], [0.54, 0.42, 0.31], [0.38, 0.43, 0.46], [0.62, 0.56, 0.43]],
+  "mission": {
+    "id": "dead_channel",
+    "title": "Toter Kanal",
+    "reward": 650,
+    "brief": "Nila: Aster sperrt heute Nacht die Pumpen. Hol das Wartungsprotokoll am Ostdepot. Bring es zu Ivo in die Druckerei. Ohne Eskorte."
+  }
+}

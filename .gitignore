@@ -1,0 +1,32 @@
+# Unreal (source assets are tracked; reproducible Generated content is not)
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+.idea/
+*.sln
+*.suo
+*.VC.db
+Content/Generated/
+Content/__ExternalActors__/Generated/
+Content/__ExternalObjects__/Generated/
+# Local builds and procedural exports
+build*/
+artifacts/
+Assets/Generated/
+__pycache__/
+*.pyc
+.venv/
+*.blend1
+*.blend2
+compile_commands.json
+# Local credentials must never enter version control
+.env
+.env.*
+!.env.example
+*sudo*.txt
+*.pem
+*.key
+credentials.json
+secrets.*
