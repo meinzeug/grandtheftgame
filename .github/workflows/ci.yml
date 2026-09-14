@@ -1,0 +1,17 @@
+name: Simulation and procedural world
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure sanitizer build
+        run: cmake -S . -B build -DBW_BUILD_CLIENT=OFF -DBW_SANITIZERS=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Compile
+        run: cmake --build build --parallel 4
+      - name: Test core and data
+        run: ctest --test-dir build --output-on-failure
+      - name: Validate authored integration
+        run: python3 Tools/verify_repo.py
