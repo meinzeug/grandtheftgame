@@ -1,47 +1,47 @@
 # Build und Start
 
-## Lokal geprüfter Entwicklungsclient
+## Godot — primärer, lokal geprüfter Weg
 
-Ubuntu 24.04, GCC 13, CMake 3.28, Python 3.12. Benötigte Pakete:
+Ubuntu 24.04, Linux x86_64. Benötigt werden GCC/CMake/Ninja, Python, Git und Blender mit NumPy:
 
 ```bash
-sudo apt-get install --no-install-recommends build-essential cmake ninja-build libsdl2-dev libsdl2-ttf-dev libgl1-mesa-dev fonts-dejavu-core
-./Tools/dev.sh test
+sudo apt-get install --no-install-recommends build-essential cmake ninja-build git python3 blender python3-numpy
+./Tools/dev.sh setup
 ./Tools/dev.sh play
 ```
 
-Keine Downloads zur Spiel-Laufzeit. Für andere Linux-Distributionen entsprechende SDL2-/OpenGL-Entwicklungspakete installieren. Der Client nutzt standardmäßig DejaVu Sans unter `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`; `BW_FONT` kann eine andere lokale TTF-Datei angeben. Checkpoints liegen im durch SDL ermittelten Benutzer-Datenverzeichnis, auf diesem Linux normalerweise `~/.local/share/Brackwater/Development/checkpoint.sav`.
+Auf dem aktuellen Rechner ist dies bereits eingerichtet. `setup` installiert die offizielle Godot-Binärdatei und godot-cpp unter `~/.local/share/brackwater/toolchains`, ohne sudo. URLs, Versionen und SHA-256-Prüfsummen liegen in `Tools/godot/toolchain.json`. Der erste Abruf benötigt Internet; danach kann mit lokalem Cache gearbeitet werden. Keine Engine-Binärdateien oder Zugangsdaten gehören ins Repository.
 
-Ohne Grafiksystem kann nur der Kern gebaut werden:
-
-```bash
-cmake -S . -B build-core -DBW_BUILD_CLIENT=OFF -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-core --parallel 6
-ctest --test-dir build-core --output-on-failure
-```
-
-## Unreal 5.7 — vorbereiteter, noch nicht ausgeführter Weg
-
-Eine lizenzierte Linux-Installation aus Epics Download oder verknüpftem Source-Zugang bereitstellen. Der offizielle Binärdownload benötigt eine Epic-Anmeldung; Zugangsdaten gehören nicht ins Repository. [Epic Linux Quickstart](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-quickstart-for-unreal-engine).
-
-Für 5.7 nennt Epic Clang 20.1.8 bzw. die v26-Toolchain; ein beliebiges System-Clang ersetzt den passenden Sysroot nicht. [Epics Linux-Anforderungen](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine).
+`build` kompiliert die C++-Erweiterung, generiert fehlende Blender-Assets, prüft Katalog-Hashes, kopiert Daten nach `Game/Generated` und führt den Godot-Import aus. Direktes Öffnen des Projekts vor diesem Schritt meldet fehlende native Bibliotheken/Assets.
 
 ```bash
-export UE_ROOT=/path/to/UnrealEngine-5.7
-python3 Tools/unreal/run.py doctor
-python3 Tools/unreal/run.py build
-./Tools/dev.sh assets
-python3 Tools/unreal/run.py bootstrap
-python3 Tools/unreal/run.py test
-python3 Tools/unreal/run.py editor
-# Nach bestandenem PIE- und Content-Test:
-python3 Tools/unreal/run.py package
+./Tools/dev.sh build
+./Tools/dev.sh editor
+./Tools/dev.sh test
+./Tools/dev.sh smoke
+./Tools/dev.sh package
 ```
 
-`UE_ROOT` ist der Ordner oberhalb von `Engine`. Die Skripte ersetzen keine Installation und keinen Zugang. `bootstrap` muss vor dem ersten regulären Editor-/Spielstart laufen, da Maps und importierte Assets bewusst nicht eingecheckt sind. Vorher ist die konfigurierte Startmap nicht vorhanden. Bei Fehlern stehen Logs unter `Saved/Logs`; Erfolg wird zusätzlich in `artifacts/unreal-bootstrap.json` bestätigt. Einen vorhandenen generierten Level im Editor sichern/verschieben, bevor neu erzeugt wird.
+`package` lädt einmalig das offizielle Exportvorlagenarchiv (ca. 1,2 GiB), prüft dessen Hash und entpackt nur Linux x86_64. Es baut zusätzlich `template_release`, exportiert nach `artifacts/Brackwater-Linux`, legt Lizenztexte bei und spielt die vollständige Mission im **exportierten** Programm automatisiert durch. Editor und Release benutzen unterschiedliche GDExtension-Bibliotheken. Alle Dateien des Pakets gemeinsam aufbewahren:
 
-Die VM hat nur ca. 38 GiB frei, Software-OpenGL und keinen funktionierenden Vulkan-Treiber. Für den nächsten Unreal-Meilenstein wird eine Entwicklungsumgebung mit geeigneter dedizierter GPU und deutlich mehr Speicher benötigt. Projektbudget: mindestens 200 GiB freier Arbeitsraum für Engine, Cache und Content; dies ist unsere Planung, keine pauschale Epic-Mindestanforderung. RAM reicht für den Beginn aus. Keine Engine-Binärdateien, DDC oder Build-Ausgaben committen.
+```bash
+./artifacts/Brackwater-Linux/Brackwater.x86_64
+```
 
-## Kontinuierliche Integration
+Das fertige Paket braucht keinen Editor, Blender oder Compiler. Benötigt werden eine grafische Linux-Sitzung und ein OpenGL-3.3-fähiger Treiber. Auf dieser VM läuft llvmpipe; bei hoher CPU-Last das Fenster verkleinern. Der Treiber meldet beim Fensterstart eine nicht unterstützte VSync-Einstellung. Das verhindert das Rendern nicht. Logs und Screenshots stehen in `artifacts/`.
 
-`.github/workflows/ci.yml` baut den portablen Kern mit Sanitizern und prüft Daten/Metadaten. Workflow angelegt, noch nicht auf GitHub ausgeführt. Unreal-CI benötigt einen separat eingerichteten Runner mit installiertem, lizenziertem UE 5.7. Keine Hardware-, PIE- oder Packaging-Aussage aus dem CMake-Test ableiten.
+Checkpoints werden in Godots `user://checkpoint.sav` geschrieben, standardmäßig `~/.local/share/godot/app_userdata/BRACKWATER/checkpoint.sav`. Ein Checkpoint ist ein Story-Spielstand und kein kompletter Welt-Snapshot.
+
+## Kern und Diagnose
+
+```bash
+./Tools/dev.sh core-test
+python3 Tools/verify_repo.py
+python3 Tools/doctor.py
+```
+
+`core-test` braucht keine Grafik, Blender oder Engine. Der frühere Diagnoseclient ist optional über `./Tools/dev.sh dev-client` erreichbar und benötigt zusätzlich SDL2/SDL2_ttf/OpenGL-Entwicklungspakete. `Tools/unreal` und das Unreal-Projekt bleiben als ungetestetes Altmaterial erhalten; Unreal ist keine Voraussetzung mehr.
+
+## CI
+
+`.github/workflows/ci.yml` baut den Kern mit Sanitizern und die Godot-Integration einschließlich Blender-Generierung und Missionstest. Der Workflow wurde eingerichtet, aber noch nicht auf GitHub ausgeführt. Der Linux-Export wurde lokal getestet; er ist bisher kein separater CI-Job. Grafik-Smoke-Tests benötigen eine Display-Sitzung und sind vom Headless-Missionstest getrennt.

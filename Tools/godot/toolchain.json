@@ -1,0 +1,10 @@
+{
+  "version": "4.7.2",
+  "engine_url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip",
+  "engine_sha256": "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4",
+  "templates_url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz",
+  "templates_sha256": "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011",
+  "bindings_url": "https://github.com/godotengine/godot-cpp.git",
+  "bindings_tag": "godot-4.5-stable",
+  "bindings_commit": "e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77"
+}

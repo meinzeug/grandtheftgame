@@ -29,8 +29,11 @@ def main():
               "graphics": command(["glxinfo", "-B"]), "vulkan": command(["vulkaninfo", "--summary"])}
     out = ROOT / "artifacts/environment.json"
     out.parent.mkdir(parents=True, exist_ok=True)
+    godot = Path.home() / ".local/share/brackwater/toolchains/godot-4.7.2"
+    report["godot"] = command([str(godot), "--headless", "--version"])
     out.write_text(json.dumps(report, indent=2) + "\n")
-    print(f"Unreal: {report['unreal']}")
+    print(f"Godot: {report['godot'].get('output', 'not installed')}")
+    print(f"Legacy Unreal (not required): {report['unreal']}")
     print(f"Free disk: {report['free_disk_gib']} GiB; CPUs: {report['cpu_threads']}")
     for tool, result in report["tools"].items():
         print(f"{tool}: {result.get('output', result.get('error', '')).splitlines()[0]}")

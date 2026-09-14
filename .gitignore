@@ -30,3 +30,7 @@ compile_commands.json
 *.key
 credentials.json
 secrets.*
+# Godot imported data and native binaries
+Game/.godot/
+Game/bin/
+Game/Generated/

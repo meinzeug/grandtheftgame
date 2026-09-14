@@ -2,32 +2,36 @@
 
 ## Tatsächlich ausgeführt, 14.09.2026
 
-- GCC-Debug-Build mit `-Wall -Wextra -Wpedantic -Werror`: erfolgreich.
-- CTest: 512 C++-Prüfungen, deterministischer Weltabgleich und sieben Python-Pipeline-/Voraussetzungstests erfolgreich.
-- Separater Build mit AddressSanitizer und UndefinedBehaviorSanitizer: erfolgreich, keine gemeldeten Fehler.
-- 3D-Client: abschließend 180 Frames über llvmpipe gerendert, 180 Simulationsschritte, sauberes Ende; Screenshot visuell geprüft.
-- Blender-Export und FBX-Roundtrip: fünf Originalmeshes mit geprüften Maßen, UVs, Ursprüngen und Kollisionskörpern; eigener synthetischer Harbor-Loop erzeugt. Kestrel mit Cycles CPU gerendert und visuell geprüft.
-- Unreal-Build-Launcher: fehlendes `UE_ROOT` wird mit Exit-Code 1 und konkreter Anleitung erkannt. **Kein Unreal-Build ausgeführt.**
+- C++20-Kern: GCC-Build mit `-Wall -Wextra -Wpedantic -Werror`, 512 Prüfungen, deterministischer Weltabgleich und elf Python-Tests erfolgreich. Separater AddressSanitizer-/UndefinedBehaviorSanitizer-Lauf des Kerns zuvor ebenfalls erfolgreich.
+- Godot: Debug- und Release-GDExtension mit offizieller Toolchain gebaut. Eigene FBX-, Audio-, Shader- und Szenenressourcen importiert; keine Scriptfehler im abschließenden Import.
+- Godot-Missionstest: vollständiger Auftrag mit aktiver Bevölkerung, Verkehr, Zeugen und Polizei, nur über Bewegung und Interaktion. Resultat: Mission abgeschlossen, Gesundheit 100, Geld 770, mindestens eine Zeugenaussage, Exit-Code 0.
+- Eigenständiges Linux-Release: exportiert und derselbe Missionstest im Paket bestanden, einschließlich sauberem Prozessende. Debug/Release-ABI-Mischung wurde durch diesen Test entdeckt und korrigiert.
+- Grafik: Editor-Laufzeit und exportiertes Programm jeweils 90 Frames/90 Simulationsschritte über llvmpipe, neun Detailzellen, Screenshot gespeichert, Exit-Code 0. Das Exportbild entspricht dem geprüften Projektbild. Bekannter Treiberhinweis: VSync-Modus kann nicht gesetzt werden.
+- Audio-Lebenszyklus: grafischer Titelstart mit geladenem Audio und Dummy-Ausgabegerät, kontrolliertes Ende ohne Ressourcenleckmeldung. Kein Hörtest; Headless-Mission und Smoke aktivieren kein Audio-Playback.
+- Blender: fünf Originalmeshes exportiert und per FBX-Roundtrip auf Maße, UVs, Ursprung und UCX-Namen geprüft. Kestrel mit Cycles CPU gerendert und visuell geprüft.
+- Repo-Metadaten und Python-Syntax validiert. CI eingerichtet; noch nicht remote ausgeführt. Unreal nicht gebaut und nicht mehr erforderlich.
 
-Die C++-Suite prüft Spawnkollisionen, Wiederholbarkeit, 30/120-FPS-Unabhängigkeit, Eingabeerhalt zwischen Schritten, Wände, Fahrzeugbeschleunigung, sicheres Aussteigen, Beobachtung/Meldeverzug, Tatortwissen, Erinnerung außerhalb aktiver Zellen, Fahndungsabbau, Sichtverfolgung, A*-Umgehung, Treffer/Deckung, Munition, Missionsabschluss ohne Teleportation, einmalige Belohnung, Checkpointvalidierung, Fehlschlag/Neustart und 120 s Bevölkerung/Verkehr.
+## Aussage der Tests
 
-Ein isolierter Missionstest deaktiviert Bevölkerung und Verkehr. Ein zusätzlicher Integrationstest durchläuft den Auftrag mit aktiver Bevölkerung, Verkehr, Zeugenaussagen und Polizei erfolgreich, ausschließlich durch Bewegung und Interaktionen. Beide ersetzen noch keinen manuellen Missionstest im Unreal-Spiel. Der Grafik-Smoke-Test prüft Start/Rendern/Bewegung/Ende, keine vollständige Missionsinszenierung.
+Die C++-Suite prüft Spawnkollisionen, Wiederholbarkeit, 30/120-FPS-Unabhängigkeit, Eingabeerhalt, Wände, Fahrzeugbeschleunigung, sicheres Aussteigen, Tatortwissen/Meldeverzug, Erinnerung außerhalb aktiver Zellen, Fahndungsabbau, Sichtverfolgung, A*-Umgehung, Treffer/Deckung, Munition, Missionsabschluss ohne Teleportation, einmalige Belohnung, Checkpointvalidierung, Fehlschlag/Neustart und 120 s Bevölkerung/Verkehr.
+
+Die Godot-Abnahme ruft dieselbe Eingabeschnittstelle wie das Spiel auf, ohne Positionen oder Missionszustand direkt zu setzen. Sie prüft dadurch auch native Bindings, Szene und Importressourcen. Sie ersetzt keinen manuellen Bedienungs-/Balancingtest. Die Grafikprüfung kontrolliert Start, Darstellung, Bewegung und Ende; nicht die komplette Mission mit menschlicher Eingabe.
+
+`Tools/godot/run.py` wertet Exit-Code, Script-/Enginefehler und bei Abnahmetests einen expliziten Erfolgsmarker aus. Ein Marker vor einem Absturz gilt als Fehler. Läufe haben ein Zeitlimit. Python-Regressionen prüfen diesen Fall, Godot-Scriptfehler trotz Exit-Code 0 sowie Download-Prüfsummen und Offline-Cache. Logs stehen in `artifacts/`.
 
 ```bash
 ./Tools/dev.sh test
 ./Tools/dev.sh smoke
+./Tools/dev.sh package
+python3 Tools/verify_repo.py
+# Kern ohne Engine/Renderer:
+./Tools/dev.sh core-test
+# Speicherdiagnose:
 cmake -S . -B build-sanitize -DBW_BUILD_CLIENT=OFF -DBW_SANITIZERS=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-sanitize --parallel 6
 ctest --test-dir build-sanitize --output-on-failure
-python3 Tools/verify_repo.py
 ```
 
-## Offene Unreal-Abnahme
+## Noch zu prüfen/verbessern
 
-1. UE 5.7-Editorziel bauen, dann Generator ausführen und Importlogs prüfen.
-2. `Brackwater.Core.FixedStep` und `Brackwater.Content.GeneratedMap` ausführen.
-3. PIE: Startmap, Zentimetermaßstab, Kameraorientierung, Kollision, Ein-/Aussteigen und vollständige Mission prüfen.
-4. World-Partition-Ladevorgänge beim Durchfahren beobachten; NPC-IDs dürfen sich nicht ändern. Framezeiten, Game Thread, Render Thread, GPU, Speicher und Ladehänger messen.
-5. Linux Development cooken, packen und das gepackte Spiel separat starten. Lumen, Audio und importierte Assets prüfen.
-
-Vorher gelten C++-Engineintegration, World-Partition-Laufzeit, Lumen, Importreferenzen und Packaging als unbestätigt. Kein Ziel-FPS behauptet: llvmpipe-Messungen sind kein GPU-Benchmark.
+Manueller Missionsdurchlauf mit Tastatur/Maus und Fahrzeug; tatsächliche Audioausgabe; lange Sitzungen und wiederholtes Speichern/Laden im Spiel; Kameraverhalten an engen Ecken; Controller; echte GPU-Framezeiten, Speicher und Zellwechsel-Hänger. Noch kein verifiziertes FPS-Ziel und kein fertiger Performancebudgetnachweis. Asynchrones Asset-Streaming, Rigging, Interiors und Radphysik sind nicht implementiert und können daher noch nicht abgenommen werden.

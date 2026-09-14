@@ -15,3 +15,13 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Validate authored integration
         run: python3 Tools/verify_repo.py
+  godot:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install authoring tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build blender python3-numpy
+      - name: Generate and verify original assets
+        run: ./Tools/dev.sh assets
+      - name: Build and test Godot integration
+        run: python3 Tools/godot/run.py test

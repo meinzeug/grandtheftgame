@@ -10,8 +10,8 @@
 #define BRACKWATERSIM_API
 #endif
 
-// Same authoritative rules compile in Unreal and the development client.
-// Coordinates: metres, XY ground plane, radians; adapters convert to UE cm.
+// Shared authoritative rules: Godot GDExtension and the development test client.
+// Coordinates: metres, XY ground plane, radians; Godot maps (x,y) to (x,0,-y).
 namespace bw {
 constexpr double pi = 3.14159265358979323846;
 constexpr double fixed_dt = 1.0 / 60.0;

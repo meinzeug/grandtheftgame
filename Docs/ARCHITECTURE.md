@@ -1,36 +1,34 @@
 # Architektur und technische Entscheidungen
 
+**Primäre Engine ist Godot 4.7.2.** Der Nutzer hat den Wechsel weg von Unreal ausdrücklich gewünscht. Godot lässt sich ohne Konto aus offiziellen Releases beziehen, unterstützt native C++-Erweiterungen und läuft mit dem OpenGL-Treiber dieser VM. Blender bleibt das Authoring-Werkzeug. Es wird keine eigene Renderingengine entwickelt.
+
 ## Laufzeit
 
-`BrackwaterSim` ist ein C++20-Runtime-Modul ohne Renderer-Abhängigkeit. Derselbe Quelltext wird von CMake/GCC und später UnrealBuildTool kompiliert. `Simulation` hält Einwohner-IDs, Missionszustand, Fahrzeuge und Meldungen. Rendering- oder World-Partition-Akteure besitzen diese Zustände nicht. Ein-/Ausblenden löscht daher keine Erinnerung.
+`Source/BrackwaterSim` enthält engineunabhängige C++20-Regeln. `Source/GodotBridge` bindet sie als `BrackwaterSimulation` über GDExtension ein. Ein `RefCounted`-Objekt besitzt die Simulation; Godot erhält Zustandskopien und gepackte Arrays. `Game/Scripts/main.gd` verbindet Eingabe, Darstellung, Kamera, UI und Audio. Missions-/KI-Regeln werden nicht ein zweites Mal in GDScript geschrieben.
 
-`Brackwater` enthält die Unreal-Adapter: GameMode, Pawn, Director und HUD. Eingabeaktionen nutzen Enhanced Input; der Pawn führt die gemeinsamen Regeln aus, der Director stellt dynamische Objekte dar. Der Python-Editoraufbau erzeugt statische Akteure in einer partitionierten Map. Diese Integration wurde bisher nur als Quelltext und Python-Syntax geprüft, nicht mit Unreal kompiliert.
+`world.gd` baut Stadtgeometrie aus gemeinsamen Daten, fasst Gebäude/Dekoration mit MultiMesh zusammen und hält neun Detailzellen um die Spielfigur. Die grobe Stadtgeometrie bleibt resident. Das ist derzeit synchrones Detail-Culling, **kein asynchrones Streaming großer Assetpakete**. Einwohnerzustände bleiben beim Ausblenden erhalten; 144 IDs werden weiter simuliert, die Darstellung erfolgt im Nahbereich.
 
-`Tools/DevClient` ist ein begrenzter SDL/OpenGL-Adapter für diese VM. Keine zweite Produktionsengine. Seine Darstellung, Audioausgabe und Fensterverwaltung dürfen später entfallen; Missions-, Fahndungs-, Bevölkerungs- und Speicherregeln bleiben im gemeinsamen Modul. Die niedrigen Grafik-APIs dieses Testclients sind ausdrücklich keine Wahl für das endgültige Rendering.
+Die bestehenden Unreal-Dateien (`Brackwater.uproject`, `Config`, `Source/Brackwater`, Build.cs/Targets, `Tools/unreal`) sind nicht gebautes Altmaterial. `Tools/DevClient` bleibt als SDL-Diagnoseadapter nutzbar. Beide sind unabhängig vom Godot-Build und bestimmen dessen Architektur nicht.
 
-## Verträge
-
-| Bereich | M0-Vertrag |
+| Bereich | Aktueller Vertrag |
 |---|---|
-| Koordinaten | Kern: Meter, XY-Ebene, Z nach oben, Winkel in Radiant. Unreal: `(x*100, -y*100, z*100)`, Yaw negiert. Blender-Assets: Meter, Fahrzeugfront +X, Ursprung am Boden. |
-| Zeit | 60 Hz feste Schritte; maximal 250 ms Aufholzeit pro Frame. Einmalige Eingaben bleiben bis zum nächsten Simulationsschritt erhalten. |
-| Bevölkerung | 144 feste IDs, 30 Hz nahe / 5 Hz fern; vier Geschwindigkeits-/Pausen-/Meldungsvarianten. Kein vollständiges Tagesablaufsystem. |
-| Zeugen | Sichtprüfung, 45 m Wahrnehmungsradius, 2,5 s Meldezeit, 90 s Erinnerung. Gemeldet wird der beobachtete Tatort. Meldung und Erinnerung überleben Zellwechsel. |
-| Polizei | Direkte Sicht und Meldungen; Suche am zuletzt bekannten Ort; A* für Hindernisse; Fahndungsabbau erst nach 8 s ohne Sichtkontakt. Drei Fußstreifen. |
-| Verkehr | 24 Fahrzeuge auf einem zweispurigen Ring, Signalphasen und Abstandhalten. Kein stadtweites Fahrspurgraph-Netz. |
-| Fortbewegung | Kinematischer Blockout mit Substeps gegen Tunneln; Ausdauer, Fahrzeugbeschleunigung/Bremse, einfache Kollisionsreaktionen. Keine Chaos-Simulation. |
-| Kampf | Begrenzte Munition, Abklingzeit, Sichtlinien für Treffer, Nahkampf und Zeugenreaktion. Keine ballistische oder taktische Kampfsimulation. |
-| Streaming | Entwicklungsclient: neun detaillierte 80-m-Zellen, Silhouetten außerhalb; Einwohner bleiben simuliert. Unreal: generierte World-Partition-Map und Streaming-Source im Pawn, Laufzeitprüfung offen. |
-| Speichern | Versionierter Story-Checkpoint, temporäre Datei + atomarer Rename; vor Mutation validierter Load. Nur zu Fuß, ohne laufende Meldung/Suche. Bevölkerung und Verkehr werden beim Laden neu initialisiert. Kein vollständiger Welt-Snapshot. |
+| Koordinaten | Kern: Meter, XY-Ebene, Radiant. Godot: `(x, 0, -y)`, Y nach oben; Yaw um Y. Blender-Fahrzeugfront +X, Ursprung am Boden. |
+| Zeit | 60 Hz feste Kernschritte; maximal 250 ms Aufholzeit. Einmalige Eingaben bleiben bis zum nächsten Schritt erhalten. Godot-Physik ruft den Kern auf; Rendering verändert keine Regeln. |
+| Bevölkerung | 144 persistente IDs; nahe 30 Hz, fern 5 Hz; vier Geschwindigkeits-/Pausen-/Meldungsvarianten. Keine vollständigen Tagesabläufe. |
+| Zeugen | Sichtprüfung, 45 m Wahrnehmungsradius, 2,5 s Meldung, 90 s Erinnerung. Gemeldet wird der beobachtete Tatort; Zellwechsel löschen ihn nicht. |
+| Polizei | Sicht und Zeugenaussagen; Suche am letzten bekannten Ort; A*-Umgehung; Abbau nach 8 s ohne Sichtkontakt. Drei Fußstreifen. |
+| Verkehr | 24 Fahrzeuge auf zweispurigem Ring, Signalphasen und Abstandhalten; ein Leihwagen. Kein allgemeiner Fahrspurgraph. |
+| Bewegung/Kampf | Kinematik mit Kollisions-Substeps, sicheres Aussteigen, Ausdauer; Munition, Sichtlinientreffer, Nahkampf. Noch keine Rad-/Federungsphysik oder ballistische Simulation. |
+| Speichern | Versionierter Story-Checkpoint, vor Mutation validiert und atomar ersetzt. Nur zu Fuß ohne Suche/Meldung. Bevölkerung und Verkehr werden neu initialisiert; kein vollständiger Welt-Snapshot. |
+| Rendering | Godot Compatibility/OpenGL, Schatten, Nebel, Wasser-Shader, MultiMesh. Auf dieser VM Software-Rendering; keine Aussage über AAA-Zielhardware. |
 
-## Entscheidungen
+## Festgelegte Entscheidungen
 
-1. **UE 5.7 als festes Integrationsziel.** Keine lokale Engine vorhanden. Versionsspezifische Includes und Build-Schritte sind prüfbar festgelegt; die Installation bringt Epics passende Linux-Toolchain mit. Andere Versionen verlangen eine ausdrückliche Migration und Testläufe.
-2. **World Partition + Lumen als nächste Renderingbasis.** Renderer-Einstellungen und partitionierte Levelerzeugung sind angelegt. Nanite, PCG, Mass, StateTree, GAS und Chaos werden erst aktiviert, wenn ein konkreter, profilierten Nutzen und ein Engine-Test vorliegen. Keine Aktivierung bloß wegen moderner Produktnamen.
-3. **Datengetriebene Authoring-Pipeline.** `Data/district.json` erzeugt identische Gebäude-/Markerdefinitionen für Kern und Editor. Kleine generierte Textdateien bleiben in Git und werden auf Veraltung geprüft. Binäre Exporte werden reproduzierbar erzeugt.
-4. **Authoring bleibt getrennt von generierten Daten.** Nur `Assets/Generated` und `/Game/Generated` gehören den Generatoren. Der Unreal-Generator verweigert das Überschreiben einer vorhandenen Map. Künstlerische Überarbeitungen vor Regeneration in einen eigenen Content-Pfad verschieben.
-5. **Erst vertikale Funktionen, dann Dichte.** NPC- und Verkehrs-Nachbarschaften sind bei dieser Zahl teilweise linear/quadratisch. Vor Erhöhung auf tausende Agenten: Spatial Hash, jobfähige Arrays, Mass-Repräsentation und Performance-Messungen. A* verwendet ein unveränderliches Belegungsraster; dynamische Hindernisse benötigen Invalidierung/Neuplanung.
+1. **Versionierte Toolchain:** Godot 4.7.2, offizielle godot-cpp-4.5-Bindings an festem Commit. Ältere GDExtension-Bindings werden von neueren Engineversionen unterstützt. Engine und Vorlagen werden anhand festgelegter SHA-256-Werte geprüft; Änderungen verlangen erneute Editor- und Pakettests. [Godot GDExtension-Kompatibilität](https://docs.godotengine.org/en/stable/tutorials/scripting/cpp/about_godot_cpp.html).
+2. **Debug und Release getrennt:** `template_debug` für Editor/Tests, `template_release` für Export. Beide erzeugen eigene Bibliotheken und Build-Verzeichnisse. `CMAKE_BUILD_TYPE=Release` allein schaltet godot-cpp nicht auf Release-ABI um. Ein erfolgreicher Missionsmarker zählt nur zusammen mit Exit-Code 0; so wird auch ein Fehler beim Beenden erkannt.
+3. **Gemeinsame Weltquelle:** `Data/district.json` erzeugt `world.generated.json` und den C++-Header. CI prüft Übereinstimmung. Binäre Assets und Import-Caches werden lokal erzeugt; handbearbeitete Assets gehören außerhalb der Generatorordner.
+4. **Qualität vor Kartenfläche:** Erst Fahrzeug, Animation, Stadtleben und ein Interior verbessern. Vor tausenden Agenten: Nachbarschaftsindex, profilerbasierte Budgets und gebündelte Darstellung. Heutige Nachbarschaftssuchen sind teilweise linear/quadratisch.
 
-## Nächste technische Übergänge
+## Nächste Übergänge
 
-Die heutigen Bewegungsregeln werden hinter einer Motion-Schnittstelle durch Unreal Character Movement und Chaos-Fahrzeuge ersetzt. Missions- und Fahndungsregeln erhalten deren Positions-/Kontakt-Ereignisse. Chaos darf nicht gleichzeitig mit dem jetzigen kinematischen Positionsschreiber aktiv sein. Ebenso darf pro Welt nur ein Simulationsbesitzer laufen. Netzwerkreplikation, vertikale Navigation, Interiors, vollwertige Actor-Pools, Mass und replizierbare Ereignisprotokolle sind noch nicht implementiert.
+Bewegung hinter einer klaren Schnittstelle von Missions-/Fahndungsregeln entkoppeln; Godot-Körper und Fahrzeugkontakte sollen Positionen/Ereignisse an den Kern liefern. Nicht gleichzeitig Physik und jetzige Kinematik auf dieselben Objekte schreiben lassen. Anschließend Fahrspurgraph, Navigation, AnimationTree/Skeleton3D und Hintergrundladen über ResourceLoader erproben. Für eine geeignete GPU Forward+-Rendering separat messen. Kein Hardwareversprechen aus Engine-Featurelisten ableiten. Multiplayer, vertikale Navigation und komplette Weltpersistenz sind offen.
